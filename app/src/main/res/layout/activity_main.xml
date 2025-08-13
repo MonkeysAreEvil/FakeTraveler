@@ -8,6 +8,51 @@
     android:orientation="vertical"
     tools:context=".MainActivity">
 
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="13dp">
+
+        <EditText
+            android:id="@+id/editTextAddress"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:hint="Address"
+            android:inputType="text"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/editTextPoll"/>
+
+        <Button
+            android:id="@+id/button_pollNetwork"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:text="Poll network"
+            app:layout_constraintStart_toEndOf="@+id/editTextPoll"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"/>
+
+        <EditText
+            android:id="@+id/editTextPoll"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:hint="Poll"
+            android:inputType="numberDecimal"
+            app:layout_constraintStart_toEndOf="@+id/editTextAddress"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/button_pollNetwork"/>
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <View
+        android:id="@+id/divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?android:attr/listDivider" />
+
     <com.google.android.flexbox.FlexboxLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -68,4 +113,5 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_weight="2" />
+
 </androidx.appcompat.widget.LinearLayoutCompat>

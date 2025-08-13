@@ -21,12 +21,16 @@ import android.location.Location;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
+import android.view.View;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.Toast;
 
@@ -38,9 +42,17 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.button.MaterialButton;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 
 public class MainActivity extends AppCompatActivity implements ServiceConnection {
@@ -49,11 +61,18 @@ public class MainActivity extends AppCompatActivity implements ServiceConnection
     public static final DecimalFormat DECIMAL_FORMAT = new DecimalFormat("0.######", DecimalFormatSymbols.getInstance(Locale.ROOT));
 
     private MaterialButton buttonApplyStop;
+    private Button buttonPollNetwork;
     private WebView webView;
     private EditText editTextLat;
     private EditText editTextLng;
+    private EditText editTextAddress;
+    private EditText editTextPoll;
     private Context context;
     private int currentVersion;
+    private int pollTime;
+    private String pollAddress;
+    private ExecutorService networkService;
+    private Handler mainHandler;
 
     private SourceChange srcChange = NONE;
 
@@ -98,6 +117,8 @@ public class MainActivity extends AppCompatActivity implements ServiceConnection
         MaterialButton buttonSettings = findViewById(R.id.button_settings);
         editTextLat = findViewById(R.id.editTextLat);
         editTextLng = findViewById(R.id.editTextLng);
+        editTextAddress = findViewById(R.id.editTextAddress);
+        editTextPoll = findViewById(R.id.editTextPoll);
 
         buttonApplyStop.setOnClickListener(view -> {
             Intent intent = new Intent(this, MockedLocationService.class);
@@ -108,7 +129,39 @@ public class MainActivity extends AppCompatActivity implements ServiceConnection
             startActivity(myIntent);
         });
 
-        webView.getSettings().setJavaScriptEnabled(true);
+        networkService = Executors.newSingleThreadExecutor();
+        mainHandler = new Handler(Looper.getMainLooper());
+        buttonPollNetwork = findViewById(R.id.button_pollNetwork);
+        buttonPollNetwork.setOnClickListener(new View.OnClickListener() {
+             @Override
+             public void onClick(View v) {
+                 String str = editTextPoll.getText().toString().trim();
+                 if (!str.isEmpty()) {
+                     try {
+                         pollTime = Integer.parseInt(str);
+                     } catch (NumberFormatException e) {
+                         toast("Poll must be a time in milliseconds!");
+                         return;
+                     }
+                 } else {
+                     toast("Poll must be a time in milliseconds!");
+                     return;
+                 }
+
+                 String str2 = editTextAddress.getText().toString().trim();
+                 if (!str2.isEmpty()) {
+                     pollAddress = str2;
+                 } else {
+                     toast("Poll address must not be empty!");
+                     return;
+                 }
+                 buttonPollNetwork.setEnabled(false);
+
+                 pollNetwork();
+             }
+        });
+
+                webView.getSettings().setJavaScriptEnabled(true);
         webView.setWebChromeClient(new WebChromeClient());
         webView.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
         webView.addJavascriptInterface(webAppInterface, "Android");
@@ -219,6 +272,7 @@ public class MainActivity extends AppCompatActivity implements ServiceConnection
     @Override
     public void onDestroy() {
         super.onDestroy();
+        networkService.shutdown();
     }
 
     /**
@@ -414,6 +468,70 @@ public class MainActivity extends AppCompatActivity implements ServiceConnection
 
     public enum SourceChange {
         NONE, LOAD, CHANGE_FROM_EDITTEXT, CHANGE_FROM_MAP
+    }
+
+    @SuppressWarnings("InstanceVariableMayNotBeInitialized")
+    private void pollNetwork() {
+        networkService.execute(() -> {
+            int readTimeout = 500;
+            if (pollTime < readTimeout) {
+                pollTime = 2 * readTimeout;
+            }
+            while (true) {
+                String netLat = "";
+                String netLon = "";
+                String data = "";
+
+                try {
+                    URL url = new URL(pollAddress);
+                    HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(5000);
+                    conn.setReadTimeout(readTimeout);
+
+                    int responseCode = conn.getResponseCode();
+                    if (responseCode == HttpURLConnection.HTTP_OK) {
+                        BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                        StringBuilder response = new StringBuilder();
+                        String inputLine;
+                        while ((inputLine = in.readLine()) != null) {
+                            response.append(inputLine);
+                        }
+                        in.close();
+                        data = response.toString();
+                    }
+                } catch (Exception e) {
+                    Log.d("FakeTraveller::pollNetwork()", "Could not connect to address " + pollAddress + ", error: " + e.toString());
+                    continue;
+                }
+                try {
+                    JSONObject jsonObject = new JSONObject(data);
+                    netLat = jsonObject.getString("lat");
+                    netLon = jsonObject.getString("lon");
+                } catch (Exception e) {
+                    Log.d("FakeTraveller::pollNetwork()", "Could not parse as json: " + data + ", error: " + e.toString());
+                    continue;
+                }
+
+                try {
+                    lat = Double.parseDouble(netLat);
+                    lng = Double.parseDouble(netLon);
+                } catch(Exception e) {
+                    // Ignored
+                }
+
+                mainHandler.post(() -> {
+                    setLatLng(lat, lng, LOAD);
+                    buttonApplyStop.performClick();
+                });
+
+                try {
+                    Thread.sleep(pollTime);
+                } catch(InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
     }
 
 }
