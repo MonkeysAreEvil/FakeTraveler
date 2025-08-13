@@ -71,6 +71,10 @@ public class MainActivity extends AppCompatActivity implements ServiceConnection
     private long endTime;
     private String mapProvider;
 
+    private String cmdlat;
+    private String cmdlon;
+    private boolean apply;
+
     @Override
     @SuppressLint("SetJavaScriptEnabled") // XSS unlikely an issue here...
     protected void onCreate(Bundle savedInstanceState) {
@@ -121,6 +125,18 @@ public class MainActivity extends AppCompatActivity implements ServiceConnection
         }
 
         loadSharedPrefs();
+
+        Intent intent = getIntent();
+        cmdlat = intent.getStringExtra("lat");
+        cmdlon = intent.getStringExtra("lon");
+        apply = Boolean.parseBoolean(intent.getStringExtra("apply"));
+
+        try {
+            lat = Double.parseDouble(cmdlat);
+            lng = Double.parseDouble(cmdlon);
+        } catch(Exception e) {
+            // Ignored
+        }
 
         setLatLng(lat, lng, LOAD);
 
@@ -188,6 +204,9 @@ public class MainActivity extends AppCompatActivity implements ServiceConnection
             saveSettings();
         }
 
+        if (apply) {
+            buttonApplyStop.performClick();
+        }
     }
 
     @Override
